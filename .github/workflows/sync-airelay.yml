@@ -16,50 +16,57 @@ jobs:
 
       - name: Check latest @moyutech/airelay on npm and update Formula
         run: |
-          set -euo pipefail
-          META="$(curl -fsSL https://registry.npmjs.org/@moyutech/airelay/latest)"
-          VERSION="$(printf '%s' "$META" | jq -r '.version')"
-          TARBALL="$(printf '%s' "$META" | jq -r '.dist.tarball')"
+          python3 - << 'PY'
+          import hashlib, json, re, subprocess, urllib.request
 
-          CURRENT="$(grep -oE 'airelay-[0-9]+\.[0-9]+\.[0-9]+\.tgz' Formula/airelay.rb | head -n 1 | sed -E 's/airelay-(.*)\.tgz/\1/')"
-          echo "Current: $CURRENT | Latest npm: $VERSION"
-          if [ "$CURRENT" = "$VERSION" ]; then
-            echo "Formula is already up to date."
-            exit 0
-          fi
+          with urllib.request.urlopen("https://registry.npmjs.org/@moyutech/airelay/latest") as r:
+              meta = json.loads(r.read().decode("utf-8"))
 
-          curl -fsSL "$TARBALL" -o /tmp/airelay.tgz
-          SHA256="$(sha256sum /tmp/airelay.tgz | awk '{print $1}')"
+          version = meta["version"]
+          tarball = meta["dist"]["tarball"]
 
-          cat > Formula/airelay.rb <<EOF
-          class Airelay < Formula
-            desc "Personal multi-relay AI API gateway CLI for Claude Code, Codex & Gemini Native"
-            homepage "https://github.com/MoyuFamily/ai-relay"
-            url "$TARBALL"
-            sha256 "$SHA256"
-            license "MIT"
+          with open("Formula/airelay.rb", "r", encoding="utf-8") as f:
+              cur = f.read()
+          m = re.search(r"airelay-([0-9]+\.[0-9]+\.[0-9]+)\.tgz", cur)
+          current = m.group(1) if m else ""
+          print(f"Current: {current} | Latest npm: {version}")
+          if current == version:
+              print("Formula is already up to date.")
+              raise SystemExit(0)
 
-            depends_on "node"
+          with urllib.request.urlopen(tarball) as r:
+              data = r.read()
+          sha256 = hashlib.sha256(data).hexdigest()
 
-            def install
-              libexec.install Dir["*"]
-              (bin/"airelay").write <<~EOS
-                #!/bin/bash
-                exec "#{Formula["node"].opt_bin}/node" "#{libexec}/bin/airelay.mjs" "$@"
-              EOS
-              chmod 0755, bin/"airelay"
-            end
+          formula = (
+              'class Airelay < Formula\n'
+              '  desc "Personal multi-relay AI API gateway CLI for Claude Code, Codex & Gemini Native"\n'
+              '  homepage "https://github.com/MoyuFamily/ai-relay"\n'
+              f'  url "{tarball}"\n'
+              f'  sha256 "{sha256}"\n'
+              '  license "MIT"\n\n'
+              '  depends_on "node"\n\n'
+              '  def install\n'
+              '    libexec.install Dir["*"]\n'
+              '    (bin/"airelay").write <<~EOS\n'
+              '      #!/bin/bash\n'
+              '      exec "#{Formula["node"].opt_bin}/node" "#{libexec}/bin/airelay.mjs" "$@"\n'
+              '    EOS\n'
+              '    chmod 0755, bin/"airelay"\n'
+              '  end\n\n'
+              '  test do\n'
+              f'    assert_match "{version}", shell_output("#{{bin}}/airelay --version")\n'
+              '  end\n'
+              'end\n'
+          )
+          with open("Formula/airelay.rb", "w", encoding="utf-8") as f:
+              f.write(formula)
 
-            test do
-              assert_match "$VERSION", shell_output("#{bin}/airelay --version")
-            end
-          end
-          EOF
-
-          ruby -c Formula/airelay.rb
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/airelay.rb
-          git commit -m "chore(formula): bump airelay to v$VERSION"
-          git push origin main
+          subprocess.run(["ruby", "-c", "Formula/airelay.rb"], check=True)
+          subprocess.run(["git", "config", "user.name", "github-actions[bot]"], check=True)
+          subprocess.run(["git", "config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com"], check=True)
+          subprocess.run(["git", "add", "Formula/airelay.rb"], check=True)
+          subprocess.run(["git", "commit", "-m", f"chore(formula): bump airelay to v{version}"], check=True)
+          subprocess.run(["git", "push", "origin", "main"], check=True)
+          PY
 
