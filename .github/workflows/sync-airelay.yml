@@ -1,0 +1,65 @@
+name: Sync airelay Formula from npm
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check latest @moyutech/airelay on npm and update Formula
+        run: |
+          set -euo pipefail
+          META="$(curl -fsSL https://registry.npmjs.org/@moyutech/airelay/latest)"
+          VERSION="$(printf '%s' "$META" | jq -r '.version')"
+          TARBALL="$(printf '%s' "$META" | jq -r '.dist.tarball')"
+
+          CURRENT="$(grep -oE 'airelay-[0-9]+\.[0-9]+\.[0-9]+\.tgz' Formula/airelay.rb | head -n 1 | sed -E 's/airelay-(.*)\.tgz/\1/')"
+          echo "Current: $CURRENT | Latest npm: $VERSION"
+          if [ "$CURRENT" = "$VERSION" ]; then
+            echo "Formula is already up to date."
+            exit 0
+          fi
+
+          curl -fsSL "$TARBALL" -o /tmp/airelay.tgz
+          SHA256="$(sha256sum /tmp/airelay.tgz | awk '{print $1}')"
+
+          cat > Formula/airelay.rb <<EOF
+          class Airelay < Formula
+            desc "Personal multi-relay AI API gateway CLI for Claude Code, Codex & Gemini Native"
+            homepage "https://github.com/MoyuFamily/ai-relay"
+            url "$TARBALL"
+            sha256 "$SHA256"
+            license "MIT"
+
+            depends_on "node"
+
+            def install
+              libexec.install Dir["*"]
+              (bin/"airelay").write <<~EOS
+                #!/bin/bash
+                exec "#{Formula["node"].opt_bin}/node" "#{libexec}/bin/airelay.mjs" "$@"
+              EOS
+              chmod 0755, bin/"airelay"
+            end
+
+            test do
+              assert_match "$VERSION", shell_output("#{bin}/airelay --version")
+            end
+          end
+          EOF
+
+          ruby -c Formula/airelay.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/airelay.rb
+          git commit -m "chore(formula): bump airelay to v$VERSION"
+          git push origin main
+
