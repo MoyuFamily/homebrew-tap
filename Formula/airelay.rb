@@ -1,8 +1,8 @@
 class Airelay < Formula
   desc "Personal multi-relay AI API gateway CLI for Claude Code, Codex & Gemini Native"
   homepage "https://github.com/MoyuFamily/ai-relay"
-  url "https://registry.npmjs.org/@moyutech/airelay/-/airelay-3.3.2.tgz"
-  sha256 "a99a139e85d4beee32b278fa880838462c4ea2a96bfb9adee51b8e2f5bf23e6c"
+  url "https://registry.npmjs.org/@moyutech/airelay/-/airelay-3.4.0.tgz"
+  sha256 "a668668b90caaf93d0cec34ba9a5be0ce0c26ae6a2002a8026b9ac2a71386b89"
   license "MIT"
 
   depends_on "node"
@@ -17,7 +17,6 @@ class Airelay < Formula
   end
 
   test do
-    assert_match "3.3.2", shell_output("#{bin}/airelay --version")
+    assert_match "3.4.0", shell_output("#{bin}/airelay --version")
   end
 end
-
